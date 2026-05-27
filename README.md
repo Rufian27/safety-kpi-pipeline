@@ -54,7 +54,7 @@ El historial incremental de estados permite calcular el tiempo promedio de resol
 ## 5. Lo que aprendí
 
 **1. Separar extracción de transformación no es teoría — es supervivencia.**  
-En proyectos donde el modelo analítico evoluciona semana a semana, mezclar ambas capas significa que cada ajuste de negocio rompe la ingesta. La separación permitió iterar sobre KPIs sin tocar el pipeline de extracción ni una sola vez.
+El script que extrae datos de la API no sabe nada de KPIs ni lógica de negocio — solo extrae y guarda. Si cambia la definición de un indicador, solo se toca la capa de transformación; la extracción no se mueve. Mezclar ambas capas significa que cada ajuste analítico requiere modificar el código que habla con la API, con riesgo de romper la ingesta. La separación permitió iterar sobre KPIs sin tocar el pipeline de extracción ni una sola vez.
 
 **2. Los snapshots son la única forma honesta de reconstruir historia cuando el sistema fuente no la provee.**  
 La mayoría de sistemas operativos exponen solo el estado actual. Si no capturas cada estado en el momento en que ocurre, no hay forma de recuperarlo después. El historial de este proyecto existe porque se decidió guardar snapshots desde el inicio — no porque se planificara calcular tiempos de resolución desde el día uno.
@@ -63,7 +63,7 @@ La mayoría de sistemas operativos exponen solo el estado actual. Si no capturas
 El dashboard existe y es útil. Pero el reporte mensual automatizado que aparece en el correo el primer día de cada mes es el que generó impacto institucional visible. La automatización de comunicación tiene más valor percibido que la automatización de infraestructura.
 
 **4. Diseñar para el dato que todavía no necesitas.**  
-El sistema de historial de eventos fue diseñado antes de que el lead time fuera un requerimiento activo. Cuando el sistema de calidad lo exigió formalmente, el dato ya existía — solo faltaba exponerlo. Anticipar la necesidad del dato tiene un costo bajo al inicio y un costo altísimo si se omite.
+El historial de eventos fue construido por una razón operacional concreta: trazabilidad. Era necesario poder auditar cuándo cambió el estado de cada reporte. Lo que no era evidente en ese momento es que existía un requerimiento normativo interno de cierre en un plazo definido — y que ese historial sería la única forma de medirlo automáticamente. El dato correcto, construido por la razón correcta, resultó ser también la respuesta al requerimiento que aún no había llegado.
 
 ---
 

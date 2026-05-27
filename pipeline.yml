@@ -1,0 +1,93 @@
+name: KPI Pipeline
+
+on:
+  schedule:
+    - cron: '0 9 * * 1-5'  # daily pipeline Mon–Fri 9am UTC
+    - cron: '0 8 1 * *'    # monthly report on the 1st of each month 8am UTC
+  workflow_dispatch:
+    inputs:
+      job:
+        description: 'Job to run manually'
+        required: true
+        default: 'pipeline'
+        type: choice
+        options:
+          - pipeline
+          - monthly_report
+
+jobs:
+
+  # ── Daily pipeline: extract → consumption ETL → status history ──────────────
+  # Step order is mandatory: status_events has a FK on reports.
+  # Reversing the order produces a constraint violation.
+  pipeline:
+    if: >
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.job == 'pipeline') ||
+      github.event.schedule == '0 9 * * 1-5'
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL:               ${{ secrets.SUPABASE_URL }}
+      SUPABASE_KEY:               ${{ secrets.SUPABASE_KEY }}
+      SUPABASE_SERVICE_KEY:       ${{ secrets.SUPABASE_SERVICE_KEY }}
+      API_BASE_URL:               ${{ secrets.API_BASE_URL }}
+      API_AUTH_ENDPOINT:          ${{ secrets.API_AUTH_ENDPOINT }}
+      API_REPORT_SEARCH_ENDPOINT: ${{ secrets.API_REPORT_SEARCH_ENDPOINT }}
+      API_EMAIL:                  ${{ secrets.API_EMAIL }}
+      API_PASSWORD:               ${{ secrets.API_PASSWORD }}
+      API_ORIGIN:                 ${{ secrets.API_ORIGIN }}
+      API_REFERER:                ${{ secrets.API_REFERER }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Step 1 — Extract
+        run: python -m 01_extract.extract_reports
+
+      - name: Step 2 — Consumption ETL
+        run: python -m 03_etl.reports_to_consumption
+
+      - name: Step 3 — Status history
+        run: python -m 04_history.status_history
+
+  # ── Monthly report: generate PNG infographic and send by email ───────────────
+  # Queries Supabase, builds SVG infographic, renders to PNG via cairosvg,
+  # sends by email. Triggered on the 1st of each month.
+  monthly_report:
+    if: >
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.job == 'monthly_report') ||
+      github.event.schedule == '0 8 1 * *'
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL:           ${{ secrets.SUPABASE_URL }}
+      SUPABASE_KEY:           ${{ secrets.SUPABASE_KEY }}
+      SUPABASE_SERVICE_KEY:   ${{ secrets.SUPABASE_SERVICE_KEY }}
+      REPORT_EMAIL_SENDER:    ${{ secrets.REPORT_EMAIL_SENDER }}
+      REPORT_EMAIL_PASSWORD:  ${{ secrets.REPORT_EMAIL_PASSWORD }}
+      REPORT_EMAIL_RECIPIENT: ${{ secrets.REPORT_EMAIL_RECIPIENT }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install system dependencies (cairosvg)
+        run: sudo apt-get install -y libcairo2-dev libpango1.0-dev pkg-config
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Generate and send monthly report
+        run: python 06_report/generate_report.py
